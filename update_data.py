@@ -354,6 +354,17 @@ def g2b_range_rows(op):
         cur = nxt
 
 
+def g2b_close_date(bid):
+    """입찰 마감일과 그 근거를 반환합니다. 입찰마감일이 없으면 서류 접수 마감일, 그다음 개찰일을 씁니다."""
+    if parse_date(bid.get("bidClseDt")):
+        return bid["bidClseDt"], ""
+    for field, label in [("bidWgrnteeRcptClseDt", "입찰보증서 접수 마감"), ("arsltApplDocRcptDt", "서류 접수 마감"),
+                         ("bidQlfctRgstDt", "참가자격 등록 마감"), ("opengDt", "개찰일")]:
+        if parse_date(bid.get(field)):
+            return bid[field], label
+    return "", ""
+
+
 def g2b_products(bid):
     """입찰공고의 세부 품명·분류명 목록을 모읍니다 (예: '태양광발전장치', '가스미터')."""
     names = []
@@ -405,13 +416,22 @@ def fetch_g2b():
             except ValueError:
                 budget = ""
             budget = budget or "금액 미공개"
+            # 협상계약·우편입찰 등은 '입찰마감일'이 비어 있어 다른 마감 항목이나 개찰일로 대신합니다.
+            close_dt, close_basis = g2b_close_date(bid)
+            if not close_dt:
+                # 마감일을 알 수 없으면 기간이 지났는지 판단할 수 없으므로, 오래된 공고는 수집하지 않습니다.
+                posted = parse_date(bid.get("bidNtceDt"))
+                if not posted or (TODAY - posted).days > G2B_WINDOW_DAYS:
+                    continue
             item = make_item(
                 "나라장터", "bid", bid.get("dminsttNm") or bid.get("ntceInsttNm") or "조달청",
                 title, bid.get("bidNtceDtlUrl") or bid.get("bidNtceUrl") or "https://www.g2b.go.kr",
-                open_date=bid.get("bidNtceDt"), close_date=bid.get("bidClseDt"),
+                open_date=bid.get("bidNtceDt"), close_date=close_dt,
                 status="입찰공고", budget=budget,
             )
             if item:
+                if close_basis:
+                    item["close_basis"] = close_basis
                 item["bid_no"], item["bid_ord"] = bid.get("bidNtceNo"), bid.get("bidNtceOrd")
                 # 목록 응답의 첨부파일 항목은 02 버전에서 별도 오퍼레이션으로 분리될 예정이라,
                 # 없으면 check_attachments에서 첨부파일정보조회로 받아 옵니다.
@@ -786,7 +806,8 @@ def main():
             if name == "나라장터":
                 # 조회 기간보다 먼저 게시됐지만 아직 마감 전인 공고는 직전 결과에서 이어 옵니다.
                 fresh = {it["url"] for it in got}
-                older = [it for it in carry_over(name, previous) if it["url"] not in fresh
+                # 마감일을 알 수 없는 공고는 이어 오지 않습니다 (기간이 지났는지 판단할 수 없음).
+                older = [it for it in carry_over(name, previous) if it["url"] not in fresh and it.get("close_date")
                          and it.get("open_date", "9") < (TODAY - timedelta(days=G2B_WINDOW_DAYS)).isoformat()]
                 for it in older:
                     it.pop("stale", None)

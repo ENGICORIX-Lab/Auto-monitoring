@@ -232,6 +232,7 @@
     .fav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
     .conds { font-size: 12px; color: #475569; margin-top: 4px; }
     .cond { display: inline-block; padding: 1px 7px; margin: 1px 2px 1px 0; border-radius: 10px; background: #f1f5f9; color: #334155; }
+    .close-basis { font-size: 11px; color: #94a3b8; }
     .cond-unread { background: #fef3c7; color: #92400e; }
     .cond-block { background: #fee2e2; color: #b91c1c; font-weight: 700; }
     .more-btn { border: 1px solid var(--border); background: #ffffff; color: var(--primary-dark); font-weight: 700; font-size: 13px; padding: 8px 18px; border-radius: 8px; cursor: pointer; }
@@ -400,7 +401,8 @@
     }
     const cls = it.dday <= 7 ? 'dday-urgent' : 'dday-normal';
     const label = it.dday === 0 ? 'D-Day' : `D-${it.dday}`;
-    return `<span class="dday-tag ${cls}">${label}</span><div class="date-sub">${esc(it.close_date)}</div>`;
+    return `<span class="dday-tag ${cls}">${label}</span><div class="date-sub">${esc(it.close_date)}`
+      + (it.close_basis ? `<br><span class="close-basis">(${esc(it.close_basis)} 기준)</span>` : '') + `</div>`;
   }
 
   function row(it) {
